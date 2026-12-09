@@ -6,6 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const TAILLE_MAX = 10_000; // caractères du corps brut
+const DELAI_MIN_MS = 3_000; // un humain met plus de 3 s à remplir le formulaire
 
 const SERVICE_LABELS = {
   "site-vitrine": "Création de site internet",
@@ -31,6 +32,8 @@ const schema = z
     ville: z.string().trim().max(100).refine(ligneSure).optional(),
     service: z.enum(SERVICES),
     message: z.string().trim().min(10).max(3000).refine(texteSur),
+    website: z.string().max(500).default(""), // pot de miel, toujours vide chez un humain
+    startedAt: z.number().int().nonnegative().optional(),
   })
   .strict();
 
@@ -179,6 +182,12 @@ export async function POST(request: NextRequest) {
     return refus(400, "Données invalides. Vérifiez que tous les champs obligatoires sont remplis.");
   }
   const payload = lu.data;
+  const succes = () =>
+    NextResponse.json({ success: true, message: "Votre message a bien été envoyé." }, { status: 200 });
+
+  // Robot probable : même réponse qu'un succès, rien n'est envoyé ni journalisé.
+  if (payload.website !== "") return succes();
+  if (payload.startedAt === undefined || Date.now() - payload.startedAt < DELAI_MIN_MS) return succes();
 
   try {
     const resend = new Resend(cle);
@@ -200,5 +209,5 @@ export async function POST(request: NextRequest) {
     return refus(502, "Erreur d'envoi. Veuillez réessayer ou me contacter directement par téléphone.");
   }
 
-  return NextResponse.json({ success: true, message: "Votre message a bien été envoyé." }, { status: 200 });
+  return succes();
 }

@@ -28,6 +28,8 @@ const valide = {
   ville: "Fourmies",
   service: "site-vitrine",
   message: "Bonjour, je voudrais un site pour mon entreprise.",
+  website: "",
+  startedAt: Date.now() - 10_000,
 };
 
 function requete(corps: unknown, brut?: string): NextRequest {
@@ -85,6 +87,19 @@ describe("POST /api/contact", () => {
   it("refuse un champ inconnu", async () => {
     const r = await POST(requete({ ...valide, extra: "1" }));
     expect(r.status).toBe(400);
+  });
+
+  it("pot de miel rempli : même réponse qu'un succès, rien n'est envoyé", async () => {
+    const r = await POST(requete({ ...valide, website: "https://spam.example" }));
+    expect(r.status).toBe(200);
+    expect(envoyes).toHaveLength(0);
+  });
+
+  it("formulaire envoyé en moins de 3 s ou sans heure d'affichage : rien n'est envoyé", async () => {
+    expect((await POST(requete({ ...valide, startedAt: Date.now() }))).status).toBe(200);
+    const { startedAt: _ignore, ...sansHeure } = valide;
+    expect((await POST(requete(sansHeure))).status).toBe(200);
+    expect(envoyes).toHaveLength(0);
   });
 
   it("répond 400 sur un JSON invalide", async () => {

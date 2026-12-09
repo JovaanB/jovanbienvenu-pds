@@ -13,6 +13,8 @@ type Status = 'idle' | 'loading' | 'success' | 'error'
 export default function ContactForm() {
   const [status, setStatus] = useState<Status>('idle')
   const [errorMsg, setErrorMsg] = useState('')
+  // Heure d'affichage du formulaire : la route ignore un envoi fait en moins de 3 s.
+  const [startedAt, setStartedAt] = useState(() => Date.now())
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -43,7 +45,7 @@ export default function ContactForm() {
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+        body: JSON.stringify({ ...data, startedAt }),
       })
 
       if (res.ok) {
@@ -72,7 +74,10 @@ export default function ContactForm() {
           <p className="text-ink-3 text-sm">{contactConfig.successMessage}</p>
         </div>
         <button
-          onClick={() => setStatus('idle')}
+          onClick={() => {
+            setStartedAt(Date.now())
+            setStatus('idle')
+          }}
           className="inline-flex items-center gap-2 text-sm text-primary hover:text-primary-hover transition-colors mt-2"
         >
           <RotateCcw size={14} />
@@ -85,6 +90,14 @@ export default function ContactForm() {
   return (
     <div className="bg-white border border-border-warm rounded-2xl p-8 md:p-10 shadow-card">
       <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+        {/* Pot de miel : hors de la vue et du clavier, toujours vide chez un humain */}
+        <div
+          aria-hidden="true"
+          style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}
+        >
+          <label htmlFor="website">Ne pas remplir ce champ</label>
+          <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+        </div>
         {/* Nom row */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <div>

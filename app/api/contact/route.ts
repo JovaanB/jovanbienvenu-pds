@@ -33,7 +33,9 @@ const schema = z
     service: z.enum(SERVICES),
     message: z.string().trim().min(10).max(3000).refine(texteSur),
     website: z.string().max(500).default(""), // pot de miel, toujours vide chez un humain
-    startedAt: z.number().int().nonnegative().optional(),
+    // Durée de remplissage mesurée par le navigateur seul (performance.now) :
+    // jamais une heure du navigateur comparée à celle du serveur.
+    delaiMs: z.number().int().nonnegative().optional(),
   })
   .strict();
 
@@ -187,7 +189,7 @@ export async function POST(request: NextRequest) {
 
   // Robot probable : même réponse qu'un succès, rien n'est envoyé ni journalisé.
   if (payload.website !== "") return succes();
-  if (payload.startedAt === undefined || Date.now() - payload.startedAt < DELAI_MIN_MS) return succes();
+  if (payload.delaiMs === undefined || payload.delaiMs < DELAI_MIN_MS) return succes();
 
   try {
     const resend = new Resend(cle);

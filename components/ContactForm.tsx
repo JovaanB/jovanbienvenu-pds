@@ -13,8 +13,9 @@ type Status = 'idle' | 'loading' | 'success' | 'error'
 export default function ContactForm() {
   const [status, setStatus] = useState<Status>('idle')
   const [errorMsg, setErrorMsg] = useState('')
-  // Heure d'affichage du formulaire : la route ignore un envoi fait en moins de 3 s.
-  const [startedAt, setStartedAt] = useState(() => Date.now())
+  // Instant d'affichage du formulaire, sur l'horloge monotone du navigateur :
+  // la route ignore un formulaire rempli en moins de 3 s.
+  const [ouvertA, setOuvertA] = useState(() => performance.now())
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -45,7 +46,7 @@ export default function ContactForm() {
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...data, startedAt }),
+        body: JSON.stringify({ ...data, delaiMs: Math.round(performance.now() - ouvertA) }),
       })
 
       if (res.ok) {
@@ -75,7 +76,7 @@ export default function ContactForm() {
         </div>
         <button
           onClick={() => {
-            setStartedAt(Date.now())
+            setOuvertA(performance.now())
             setStatus('idle')
           }}
           className="inline-flex items-center gap-2 text-sm text-primary hover:text-primary-hover transition-colors mt-2"

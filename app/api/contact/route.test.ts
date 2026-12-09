@@ -29,7 +29,7 @@ const valide = {
   service: "site-vitrine",
   message: "Bonjour, je voudrais un site pour mon entreprise.",
   website: "",
-  startedAt: Date.now() - 10_000,
+  delaiMs: 10_000,
 };
 
 function requete(corps: unknown, brut?: string): NextRequest {
@@ -95,11 +95,29 @@ describe("POST /api/contact", () => {
     expect(envoyes).toHaveLength(0);
   });
 
-  it("formulaire envoyé en moins de 3 s ou sans heure d'affichage : rien n'est envoyé", async () => {
-    expect((await POST(requete({ ...valide, startedAt: Date.now() }))).status).toBe(200);
-    const { startedAt: _ignore, ...sansHeure } = valide;
-    expect((await POST(requete(sansHeure))).status).toBe(200);
+  it("formulaire rempli en moins de 3 s ou sans durée : rien n'est envoyé", async () => {
+    expect((await POST(requete({ ...valide, delaiMs: 1_200 }))).status).toBe(200);
+    const { delaiMs: _ignore, ...sansDuree } = valide;
+    expect((await POST(requete(sansDuree))).status).toBe(200);
     expect(envoyes).toHaveLength(0);
+  });
+
+  it("la durée vient du navigateur seul : une horloge en avance ne fait rien perdre", async () => {
+    // Le serveur ne compare jamais une heure du navigateur à la sienne.
+    vi.useFakeTimers({ now: new Date("2026-12-09T10:00:00Z") });
+    const r = await POST(requete({ ...valide, delaiMs: 60_000 }));
+    vi.useRealTimers();
+    expect(r.status).toBe(200);
+    expect(envoyes).toHaveLength(1);
+  });
+
+  it("refuse une durée négative ou non entière", async () => {
+    expect((await POST(requete({ ...valide, delaiMs: -5 }))).status).toBe(400);
+    expect((await POST(requete({ ...valide, delaiMs: "10000" }))).status).toBe(400);
+  });
+
+  it("refuse l'ancien champ startedAt, qui comparait deux horloges", async () => {
+    expect((await POST(requete({ ...valide, startedAt: Date.now() - 10_000 }))).status).toBe(400);
   });
 
   it("répond 400 sur un JSON invalide", async () => {

@@ -1,44 +1,59 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Resend } from "resend";
+import { z } from "zod";
 
-export type ContactPayload = {
-  prenom: string;
-  nom: string;
-  email: string;
-  telephone: string;
-  ville?: string;
-  service: string;
-  message: string;
-};
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-const SERVICE_LABELS: Record<string, string> = {
+const TAILLE_MAX = 10_000; // caractères du corps brut
+
+const SERVICE_LABELS = {
   "site-vitrine": "Création de site internet",
   "seo-local": "Référencement local / Google My Business",
   "pack-complet": "Pack complet (site + SEO local)",
   autre: "Autre / Simple renseignement",
-};
+} as const;
 
-function validatePayload(body: unknown): body is ContactPayload {
-  if (!body || typeof body !== "object") return false;
-  const b = body as Record<string, unknown>;
-  return (
-    typeof b.prenom === "string" &&
-    b.prenom.trim().length > 0 &&
-    typeof b.nom === "string" &&
-    b.nom.trim().length > 0 &&
-    typeof b.email === "string" &&
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email) &&
-    typeof b.telephone === "string" &&
-    b.telephone.trim().length > 0 &&
-    typeof b.service === "string" &&
-    b.service.trim().length > 0 &&
-    typeof b.message === "string" &&
-    b.message.trim().length >= 10
-  );
+type Service = keyof typeof SERVICE_LABELS;
+const SERVICES = Object.keys(SERVICE_LABELS) as [Service, ...Service[]];
+
+// Ligne seule : ni caractère de contrôle (retour à la ligne compris) ni caractère invisible ou bidi.
+const ligneSure = (v: string) => !/[\p{Cc}\p{Cf}]/u.test(v);
+// Texte long : retours à la ligne et tabulations admis, aucun autre caractère de contrôle.
+const texteSur = (v: string) => !/\p{Cc}/u.test(v.replace(/[\n\r\t]/g, ""));
+
+const schema = z
+  .object({
+    prenom: z.string().trim().min(1).max(100).refine(ligneSure),
+    nom: z.string().trim().min(1).max(100).refine(ligneSure),
+    email: z.string().trim().max(200).email().refine(ligneSure),
+    telephone: z.string().trim().min(1).max(20).regex(/^[0-9+().\s-]+$/),
+    ville: z.string().trim().max(100).refine(ligneSure).optional(),
+    service: z.enum(SERVICES),
+    message: z.string().trim().min(10).max(3000).refine(texteSur),
+  })
+  .strict();
+
+type ContactPayload = z.infer<typeof schema>;
+
+function echapper(texte: string): string {
+  return texte
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function buildEmailHtml(payload: ContactPayload): string {
-  const serviceLabel = SERVICE_LABELS[payload.service] ?? payload.service;
+  const serviceLabel = SERVICE_LABELS[payload.service];
+  const prenom = echapper(payload.prenom);
+  const nom = echapper(payload.nom);
+  const email = echapper(payload.email);
+  const telephone = echapper(payload.telephone);
+  const telLien = payload.telephone.replace(/[^0-9+]/g, "");
+  const ville = payload.ville ? echapper(payload.ville) : "";
+  const message = echapper(payload.message);
   const now = new Date().toLocaleString("fr-FR", {
     timeZone: "Europe/Paris",
     dateStyle: "full",
@@ -72,31 +87,27 @@ function buildEmailHtml(payload: ContactPayload): string {
             <tr>
               <td style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);">
                 <span style="color:#64748b;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;">Nom</span><br/>
-                <span style="color:#e2e8f0;font-size:15px;margin-top:2px;display:block;">${payload.prenom} ${payload.nom}</span>
+                <span style="color:#e2e8f0;font-size:15px;margin-top:2px;display:block;">${prenom} ${nom}</span>
               </td>
             </tr>
             <tr>
               <td style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);">
                 <span style="color:#64748b;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;">Email</span><br/>
-                <a href="mailto:${payload.email}" style="color:#135bec;font-size:15px;margin-top:2px;display:block;text-decoration:none;">${payload.email}</a>
+                <a href="mailto:${email}" style="color:#135bec;font-size:15px;margin-top:2px;display:block;text-decoration:none;">${email}</a>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);">
+                <span style="color:#64748b;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;">Téléphone</span><br/>
+                <a href="tel:${telLien}" style="color:#135bec;font-size:15px;margin-top:2px;display:block;text-decoration:none;">${telephone}</a>
               </td>
             </tr>
             ${
-              payload.telephone
-                ? `<tr>
-              <td style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);">
-                <span style="color:#64748b;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;">Téléphone</span><br/>
-                <a href="tel:${payload.telephone}" style="color:#135bec;font-size:15px;margin-top:2px;display:block;text-decoration:none;">${payload.telephone}</a>
-              </td>
-            </tr>`
-                : ""
-            }
-            ${
-              payload.ville
+              ville
                 ? `<tr>
               <td style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,0.06);">
                 <span style="color:#64748b;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;">Ville</span><br/>
-                <span style="color:#e2e8f0;font-size:15px;margin-top:2px;display:block;">${payload.ville}</span>
+                <span style="color:#e2e8f0;font-size:15px;margin-top:2px;display:block;">${ville}</span>
               </td>
             </tr>`
                 : ""
@@ -107,14 +118,14 @@ function buildEmailHtml(payload: ContactPayload): string {
           <div style="margin-bottom:28px;">
             <p style="color:#64748b;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;margin:0 0 10px;">Message</p>
             <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:16px 20px;">
-              <p style="color:#cbd5e1;font-size:15px;line-height:1.7;margin:0;white-space:pre-wrap;">${payload.message}</p>
+              <p style="color:#cbd5e1;font-size:15px;line-height:1.7;margin:0;white-space:pre-wrap;">${message}</p>
             </div>
           </div>
 
           <!-- Reply CTA -->
-          <a href="mailto:${payload.email}?subject=Re: ${encodeURIComponent(`Votre demande - ${serviceLabel}`)}"
+          <a href="mailto:${email}?subject=${encodeURIComponent(`Re: Votre demande - ${serviceLabel}`)}"
              style="display:inline-block;background:#135bec;color:#fff;font-size:14px;font-weight:700;padding:12px 24px;border-radius:8px;text-decoration:none;">
-            Répondre à ${payload.prenom}
+            Répondre à ${prenom}
           </a>
 
           <!-- Footer -->
@@ -130,42 +141,64 @@ function buildEmailHtml(payload: ContactPayload): string {
 </html>`;
 }
 
+function buildEmailText(payload: ContactPayload): string {
+  const lignes = [
+    `Service : ${SERVICE_LABELS[payload.service]}`,
+    `Nom : ${payload.prenom} ${payload.nom}`,
+    `E-mail : ${payload.email}`,
+    `Téléphone : ${payload.telephone}`,
+  ];
+  if (payload.ville) lignes.push(`Ville : ${payload.ville}`);
+  return [...lignes, "", "Message :", payload.message].join("\n");
+}
+
+const refus = (status: number, error: string) => NextResponse.json({ error }, { status });
+
+const INDISPONIBLE =
+  "Le formulaire est indisponible pour le moment. Contactez-moi directement par téléphone.";
+
 export async function POST(request: NextRequest) {
+  const cle = process.env.RESEND_API_KEY;
+  const boite = process.env.CONTACT_EMAIL;
+  if (!cle || !boite) return refus(503, INDISPONIBLE);
+
+  if (Number(request.headers.get("content-length") ?? "0") > TAILLE_MAX)
+    return refus(413, "Votre message est trop long.");
+  const brut = await request.text();
+  if (brut.length > TAILLE_MAX) return refus(413, "Votre message est trop long.");
+
+  let corps: unknown;
   try {
-    const body = await request.json();
-
-    if (!validatePayload(body)) {
-      return NextResponse.json(
-        {
-          error:
-            "Données invalides. Vérifiez que tous les champs obligatoires sont remplis.",
-        },
-        { status: 400 },
-      );
-    }
-
-    const resend = new Resend(process.env.RESEND_API_KEY);
-    const serviceLabel = SERVICE_LABELS[body.service] ?? body.service;
-
-    await resend.emails.send({
-      from: "Contact <contact@jovanbienvenu.com>",
-      to: process.env.CONTACT_EMAIL!,
-      replyTo: body.email,
-      subject: `Nouveau message - ${serviceLabel} · ${body.prenom} ${body.nom}`,
-      html: buildEmailHtml(body),
-    });
-
-    return NextResponse.json(
-      { success: true, message: "Votre message a bien été envoyé." },
-      { status: 200 },
-    );
+    corps = JSON.parse(brut);
   } catch {
-    return NextResponse.json(
-      {
-        error:
-          "Erreur serveur. Veuillez réessayer ou contacter directement par téléphone.",
-      },
-      { status: 500 },
-    );
+    return refus(400, "Requête invalide.");
   }
+
+  const lu = schema.safeParse(corps);
+  if (!lu.success) {
+    return refus(400, "Données invalides. Vérifiez que tous les champs obligatoires sont remplis.");
+  }
+  const payload = lu.data;
+
+  try {
+    const resend = new Resend(cle);
+    const { error } = await resend.emails.send({
+      from: "Contact <contact@jovanbienvenu.com>",
+      to: boite,
+      replyTo: payload.email,
+      subject: `Nouveau message - ${SERVICE_LABELS[payload.service]} · ${payload.prenom} ${payload.nom}`,
+      html: buildEmailHtml(payload),
+      text: buildEmailText(payload),
+    });
+    if (error) {
+      // Jamais le contenu du formulaire : seulement la nature de l'erreur.
+      console.error("contact : envoi refusé par Resend", error.name);
+      return refus(502, "Erreur d'envoi. Veuillez réessayer ou me contacter directement par téléphone.");
+    }
+  } catch {
+    console.error("contact : Resend injoignable");
+    return refus(502, "Erreur d'envoi. Veuillez réessayer ou me contacter directement par téléphone.");
+  }
+
+  return NextResponse.json({ success: true, message: "Votre message a bien été envoyé." }, { status: 200 });
 }

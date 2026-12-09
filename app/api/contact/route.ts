@@ -18,17 +18,19 @@ const SERVICE_LABELS = {
 type Service = keyof typeof SERVICE_LABELS;
 const SERVICES = Object.keys(SERVICE_LABELS) as [Service, ...Service[]];
 
-// Ligne seule : ni caractère de contrôle (retour à la ligne compris) ni caractère invisible ou bidi.
-const ligneSure = (v: string) => !/[\p{Cc}\p{Cf}]/u.test(v);
-// Texte long : retours à la ligne et tabulations admis, aucun autre caractère de contrôle.
-const texteSur = (v: string) => !/\p{Cc}/u.test(v.replace(/[\n\r\t]/g, ""));
+// Ligne seule : ni caractère de contrôle, ni séparateur de ligne Unicode, ni caractère invisible ou bidi.
+const ligneSure = (v: string) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(v);
+// Texte long : retours à la ligne et tabulations admis, aucun autre caractère de contrôle,
+// aucun caractère bidi qui réordonnerait l'affichage.
+const texteSur = (v: string) =>
+  !/\p{Cc}/u.test(v.replace(/[\n\r\t]/g, "")) && !/[\u202A-\u202E\u2066-\u2069]/u.test(v);
 
 const schema = z
   .object({
     prenom: z.string().trim().min(1).max(100).refine(ligneSure),
     nom: z.string().trim().min(1).max(100).refine(ligneSure),
     email: z.string().trim().max(200).email().refine(ligneSure),
-    telephone: z.string().trim().min(1).max(20).regex(/^[0-9+().\s-]+$/),
+    telephone: z.string().trim().min(1).max(30).regex(/^[0-9+(). -]+$/),
     ville: z.string().trim().max(100).refine(ligneSure).optional(),
     service: z.enum(SERVICES),
     message: z.string().trim().min(10).max(3000).refine(texteSur),

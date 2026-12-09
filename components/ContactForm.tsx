@@ -109,6 +109,7 @@ export default function ContactForm() {
               id="prenom"
               type="text"
               name="prenom"
+              maxLength={100}
               required
               autoComplete="given-name"
               placeholder="Jean"
@@ -123,6 +124,7 @@ export default function ContactForm() {
               id="nom"
               type="text"
               name="nom"
+              maxLength={100}
               required
               autoComplete="family-name"
               placeholder="Dupont"
@@ -141,6 +143,7 @@ export default function ContactForm() {
               id="email"
               type="email"
               name="email"
+              maxLength={200}
               required
               autoComplete="email"
               placeholder="jean@exemple.fr"
@@ -155,6 +158,7 @@ export default function ContactForm() {
               id="telephone"
               type="tel"
               name="telephone"
+              maxLength={30}
               required
               autoComplete="tel"
               placeholder="06 XX XX XX XX"
@@ -171,6 +175,7 @@ export default function ContactForm() {
               id="ville"
               type="text"
               name="ville"
+              maxLength={100}
               autoComplete="address-level2"
               placeholder="Fourmies, Maubeuge…"
               className={inputClass}
@@ -203,6 +208,7 @@ export default function ContactForm() {
           <textarea
             id="message"
             name="message"
+            maxLength={3000}
             required
             minLength={10}
             rows={5}

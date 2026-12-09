@@ -84,6 +84,27 @@ describe("POST /api/contact", () => {
     expect(r.status).toBe(400);
   });
 
+  it("accepte un numéro écrit avec l'indicatif et des parenthèses", async () => {
+    const r = await POST(requete({ ...valide, telephone: "+33 (0) 6 12 34 56 78" }));
+    expect(r.status).toBe(200);
+    expect(envoyes).toHaveLength(1);
+  });
+
+  it("refuse un retour à la ligne dans le téléphone, qui ajouterait de fausses lignes", async () => {
+    const r = await POST(requete({ ...valide, telephone: "06 12\n34 56 78" }));
+    expect(r.status).toBe(400);
+  });
+
+  it("refuse un séparateur de ligne Unicode dans le prénom", async () => {
+    const r = await POST(requete({ ...valide, prenom: "Jean\u2028Bcc" }));
+    expect(r.status).toBe(400);
+  });
+
+  it("refuse un caractère bidi qui réordonnerait le message", async () => {
+    const r = await POST(requete({ ...valide, message: "Bonjour \u202Eetnevne ed tnaruaj" }));
+    expect(r.status).toBe(400);
+  });
+
   it("refuse un champ inconnu", async () => {
     const r = await POST(requete({ ...valide, extra: "1" }));
     expect(r.status).toBe(400);
